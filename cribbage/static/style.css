@@ -1,0 +1,72 @@
+body {
+  font-family: system-ui, sans-serif;
+  max-width: 720px;
+  margin: 2rem auto;
+  color: #222;
+}
+
+h1 { text-align: center; }
+
+.scoreboard {
+  display: flex;
+  justify-content: space-around;
+  font-size: 1.2rem;
+  margin-bottom: 1rem;
+}
+
+.scoreboard .dealer { font-weight: bold; text-decoration: underline; }
+
+.hand, .pile {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  min-height: 4.5rem;
+  margin: 0.5rem 0;
+}
+
+.card {
+  width: 3rem;
+  height: 4.2rem;
+  border: 1px solid #888;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  background: white;
+  cursor: pointer;
+  user-select: none;
+}
+
+.card.red { color: #c0392b; }
+.card.black { color: #222; }
+.card.selected { background: #cde8ff; border-color: #3498db; }
+.card.disabled { opacity: 0.4; cursor: not-allowed; }
+
+button {
+  padding: 0.5rem 1rem;
+  margin: 0.3rem;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+#log {
+  background: #f4f4f4;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  padding: 0.5rem;
+  height: 12rem;
+  overflow-y: auto;
+  font-family: monospace;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+}
+
+.section-label { font-weight: bold; margin-top: 1rem; }
+
+.winner-banner {
+  text-align: center;
+  font-size: 1.5rem;
+  margin: 1rem 0;
+  color: #27ae60;
+}

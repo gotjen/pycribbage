@@ -1,5 +1,7 @@
 import random
+from dataclasses import dataclass, field
 from itertools import combinations, chain
+from typing import Any
 
 from cribbage.cards import full_deck, discard_from_hand, sort_cards
 
@@ -245,10 +247,22 @@ class CribbageGameError(Exception):
     pass
 
 
+@dataclass
+class PendingAction:
+    '''
+    Yielded by CribbageMatch's generator methods whenever a player must
+    choose a discard or a play. The driver (CLI loop, web session, etc.)
+    resolves it and feeds the answer back in via `gen.send(value)`.
+    '''
+    kind: str  # 'discard' or 'play'
+    player: bool
+    info: dict = field(default_factory=dict)
+
+
 class CribbageMatch:
-    scoreboard = {True: 0, False: 0}
-    has_winner: bool = False
-    winner: bool = None
+    scoreboard: dict
+    has_winner: bool
+    winner: bool
     dealer: bool
 
     verbose: bool
@@ -257,14 +271,19 @@ class CribbageMatch:
         self.agents = {True: agent1, False: agent2}
         self.endscore = endscore
 
+        self.scoreboard = {True: 0, False: 0}
+        self.has_winner = False
+        self.winner = None
+
         self.dealer = random.choice([True, False])
 
         self.verbose = verbose
+        self.log = []  # transcript of chants/events, usable by any frontend (CLI or web)
 
     @property
     def player(self) -> bool:
         return not self.dealer
-    
+
     @property
     def dealer_name(self) -> str:
         return self.agents[self.dealer].name
@@ -274,32 +293,40 @@ class CribbageMatch:
         return self.agents[self.player].name
 
     def print(self, *args, **kwargs):
+        '''Record a message to the match log, optionally echoing to stdout'''
+        if args:
+            self.log.append(' '.join(str(a) for a in args))
         if self.verbose:
             print(*args, **kwargs)
-    
+
     def pause(self,*args):
-        '''Wait for player input before proceeding'''
+        '''Wait for player input before proceeding. CLI-only; no-op otherwise'''
         if self.verbose:
             return input(*args)
-    
+
     def update_score(self, points, player):
         self.scoreboard[player] += points
         self.check_for_winner()
 
     def do_the_deal(self):
         '''
-        Phase 1 of cribbage round
+        Phase 1 of cribbage round.
+        Generator: yields a PendingAction('discard', player, ...) for each
+        player's discard choice, and returns (dealt, hands) when complete.
         '''
 
         # deal the cards
         deck_shuffled = full_deck(do_shuffle=True)
-        dealt = {self.player: sort_cards(deck_shuffled[0:6]), 
+        dealt = {self.player: sort_cards(deck_shuffled[0:6]),
                  self.dealer: sort_cards(deck_shuffled[6:12]),
                  'cut': deck_shuffled[-1]}
 
         # get player discards
-        players = {self.player, self.dealer}
-        idiscard = { p: self.agents[p].discard(dealt[p], is_dealer=(p is self.dealer)) for p in players}
+        idiscard = dict()
+        for p in (self.player, self.dealer):
+            idiscard[p] = yield PendingAction('discard', p, {
+                'hand': dealt[p], 'is_dealer': (p is self.dealer)
+            })
 
         # distribute hands
         hands = dict()
@@ -319,7 +346,9 @@ class CribbageMatch:
 
     def do_the_play(self, hands):
         '''
-        Phase 2 of cribbage round
+        Phase 2 of cribbage round.
+        Generator: yields a PendingAction('play', player, ...) for each
+        card/'GO' choice. Send back a hand-index (int) or the string 'GO'.
         '''
         turn = self.player
         go_flag = None
@@ -338,7 +367,7 @@ class CribbageMatch:
             other_name = self.agents[not turn].name
 
             # get player discard
-            played = self.agents[turn].play(inhand[turn],inplay)
+            played = yield PendingAction('play', turn, {'hand': inhand[turn], 'inplay': inplay})
 
             if played == 'GO':  # player has no playable cards
                 if go_flag is None:
@@ -453,19 +482,22 @@ class CribbageMatch:
         self.pause()
 
     def playround(self):
-
+        '''
+        Generator: drives one round (deal, play, count) by yielding
+        PendingAction from do_the_deal/do_the_play until both phases complete.
+        '''
         self.print(f'Player1: {self.dealer_name} (dealer)')
         self.print(f'Player2: {self.player_name}')
 
         # Phase 1: Deal and discard
         self.print('_________')
         self.print(' PHASE 1')
-        dealt, hands = self.do_the_deal()
+        dealt, hands = yield from self.do_the_deal()
 
         # Phase 2: the play
         self.print('_________')
         self.print(' PHASE 2')
-        self.do_the_play(hands)
+        yield from self.do_the_play(hands)
 
         # Phase 3; the count
         self.print('_________')
@@ -475,6 +507,12 @@ class CribbageMatch:
         self.dealer = not self.dealer
 
     def playmatch(self):
+        '''
+        Generator: drives a full match by yielding PendingAction whenever a
+        player must choose a discard or a play. Resolve each one and send
+        the answer back via `gen.send(value)` to advance.
+        See `cribbage.runner.run_match` for a synchronous CLI driver.
+        '''
         round_count = 0
         looplimit = self.endscore/3
 
@@ -483,13 +521,13 @@ class CribbageMatch:
         while not self.has_winner and round_count < looplimit:
             round_count += 1
             self.print(f'Round {round_count}')
-            try: 
-                self.playround()
+            try:
+                yield from self.playround()
                 self.print(self.scoreboard)
             except CribbageGameError as e:
                 if not self.has_winner:
                     raise e
-        
+
         self.congratulate()
 
         if round_count >= looplimit:
@@ -515,9 +553,9 @@ class CribbageMatch:
         raise CribbageGameError('Winner!')
 
     def congratulate(self):
-        print(f'Winner! {self.agents[self.winner].name}')
-        print(f'Player1:{self.agents[True].name}: {self.scoreboard[True]}')
-        print(f'Player2:{self.agents[False].name}: {self.scoreboard[False]}')
+        self.print(f'Winner! {self.agents[self.winner].name}')
+        self.print(f'Player1:{self.agents[True].name}: {self.scoreboard[True]}')
+        self.print(f'Player2:{self.agents[False].name}: {self.scoreboard[False]}')
 
 if __name__ == "__main__":
     print(full_deck())

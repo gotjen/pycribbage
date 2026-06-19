@@ -1,0 +1,22 @@
+[project]
+name = "pycribbage"
+version = "0.1.0"
+description = "Cribbage gameplay, agents, statistics, and a web UI"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "pandas",
+    "flask",
+]
+
+[project.optional-dependencies]
+viz = ["plotly"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["cribbage*"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

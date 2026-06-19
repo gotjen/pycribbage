@@ -1,6 +1,7 @@
 import random
 from cribbage.game import CribbageMatch
 from cribbage.engine import CribAgent
+from cribbage.runner import run_match
 
 random.seed
 
@@ -33,4 +34,4 @@ match inputs('select: ', int):
 
 match = CribbageMatch(agent1, agent2, endscore = 120, verbose = True)
 
-match.playmatch()
+run_match(match)

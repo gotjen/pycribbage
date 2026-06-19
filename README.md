@@ -20,3 +20,16 @@ pyCribbage is a full implementation of the game and rules of cribbage, according
 Find  usage examples in `Examples` folder
 
 Extendable and tweakable. Get in touch if you have ideas to share!
+
+## Web UI
+
+A Flask JSON API + JS frontend lets you play in a browser (human-vs-human,
+human-vs-bot, or spectate bot-vs-bot) instead of the terminal.
+
+```bash
+pip install -e .
+flask --app cribbage.webapp run --debug
+```
+
+Then open http://127.0.0.1:5000 in your browser. This runs entirely
+locally - no public hosting is set up or required.
